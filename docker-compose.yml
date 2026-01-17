@@ -1,0 +1,36 @@
+services:
+  chrome:
+    image: seleniarm/standalone-chromium:4.18.1
+    shm_size: 2gb
+    ports:
+      - "4444:4444"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4444/status"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  tests:
+    build: .
+    depends_on:
+      chrome:
+        condition: service_healthy
+    environment:
+      - SELENIUM_REMOTE_URL=http://chrome:4444
+    volumes:
+      - ./reports:/app/target/cucumber-reports
+    ports:
+      - "8080:8080"
+    command: >
+      sh -lc "
+        echo 'Running tests...';
+        mvn test || true;
+
+        echo 'Copying reports to mounted folder...';
+        mkdir -p /app/target/cucumber-reports;
+        cp -r /app/target/* /app/target/cucumber-reports/ 2>/dev/null || true;
+
+        echo 'Serving reports on 0.0.0.0:8080 ...';
+        cd /app/target/cucumber-reports && python3 -m http.server 8080 --bind 0.0.0.0
+      "
